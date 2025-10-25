@@ -1,20 +1,21 @@
-# ---------- Build stage ----------
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.9.3-eclipse-temurin-20 AS build
 WORKDIR /app
 
+# Copy only pom.xml first to leverage Docker cache
 COPY pom.xml .
-# Cache deps to speed up rebuilds
-RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests dependency:go-offline
 
+# Skip go-offline and just build
+RUN mvn -B -DskipTests package
+
+# Copy source code
 COPY src ./src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests clean install package
 
-# ---------- Run stage ----------
-FROM eclipse-temurin:21-jre-alpine
+# Build again to include src (optional)
+RUN mvn -B -DskipTests package
+
+# Set the runtime
+FROM eclipse-temurin:20-jdk
 WORKDIR /app
-
 COPY --from=build /app/target/*.jar app.jar
-
-ENV JAVA_OPTS=""
 EXPOSE 8081
-ENTRYPOINT ["sh","-c","java $JAVA_OPTS -jar app.jar"]
+CMD ["java", "-jar", "app.jar"]
